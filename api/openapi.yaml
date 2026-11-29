@@ -21,6 +21,8 @@ tags:
     description: Анонимные записи стены и их модерация
   - name: Events
     description: Назначенные встречи и управление участием
+  - name: Practices
+    description: Публичный каталог практик самопомощи
 paths:
   /api/v1/home:
     get:
@@ -783,6 +785,176 @@ paths:
                 $ref: '#/components/schemas/EventError'
         '503':
           $ref: '#/components/responses/EventStorageUnavailable'
+  /api/v1/practices:
+    get:
+      tags: [Practices]
+      summary: Получить каталог практик или очередь рецензирования
+      description: |
+        По умолчанию возвращает только опубликованные практики в стабильном порядке.
+        Для view=queue нужна сессия с ролью reviewer. В этом режиме возвращаются
+        ожидающие рецензирования практики, а фильтры каталога не применяются.
+      operationId: listPractices
+      security:
+        - {}
+        - SessionCookie: []
+      parameters:
+        - name: view
+          in: query
+          schema:
+            type: string
+            enum: [public, queue]
+            default: public
+        - name: q
+          in: query
+          description: |
+            Поиск по словам в заголовке, описании, типе, тегах, шагах и предупреждениях.
+            Регистр и различие между е и ё игнорируются. Пустая строка эквивалентна отсутствию параметра.
+          schema:
+            type: string
+            maxLength: 100
+        - name: kind
+          in: query
+          description: Тип практики. Неизвестное или пустое значение возвращает 400.
+          schema:
+            $ref: '#/components/schemas/PracticeKind'
+        - name: tags
+          in: query
+          description: Повторяемый параметр. Практика должна содержать все указанные теги.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        '200':
+          description: Публичный каталог или очередь рецензирования
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/PracticeList'
+                  - $ref: '#/components/schemas/PracticeQueue'
+        '400':
+          $ref: '#/components/responses/InvalidQuery'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Practices]
+      summary: Отправить практику на рецензирование
+      description: Доступно с ролью consultant. Практика появится в каталоге после одобрения.
+      operationId: createPractice
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PracticeDraft'
+      responses:
+        '201':
+          $ref: '#/components/responses/SubmissionCreated'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '413':
+          description: Размер тела превышает 30000 байт.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          $ref: '#/components/responses/JSONRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/practices/{slug}:
+    get:
+      tags: [Practices]
+      summary: Получить практику по slug
+      description: Возвращает полную практику. Если практики нет — возвращается 404.
+      operationId: getPractice
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          description: Стабильный публичный идентификатор практики
+          schema:
+            $ref: '#/components/schemas/Slug'
+          example: grounding-5-4-3-2-1
+      responses:
+        '200':
+          description: Практика
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PracticeDetail'
+        '404':
+          $ref: '#/components/responses/PracticeNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags: [Practices]
+      summary: Одобрить или отклонить практику
+      description: Доступно с ролью reviewer. Решение принимается по записи из очереди.
+      operationId: reviewPractice
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          description: UUID отправленной практики (id из очереди рецензирования).
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [approved, rejected]
+      responses:
+        '200':
+          description: Сохранённое решение
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum: [approved, rejected]
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/PracticeNotFound'
+        '415':
+          $ref: '#/components/responses/JSONRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
 components:
   parameters:
@@ -1228,6 +1400,150 @@ components:
           items:
             $ref: '#/components/schemas/MaterialTag'
 
+    PracticeKind:
+      type: string
+      description: |
+        Тип практики. Frontend группирует и подписывает практики по этому значению.
+      enum: [breathing, grounding, stress, mindfulness, checklist]
+
+    PracticeList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PracticeDetail'
+        total:
+          type: integer
+          minimum: 0
+          description: Число результатов с учётом выбранных фильтров
+
+    PracticePreview:
+      type: object
+      required: [slug, kind, title, summary, durationMinutes, tags]
+      properties:
+        slug:
+          allOf:
+            - $ref: '#/components/schemas/Slug'
+          example: grounding-5-4-3-2-1
+        kind:
+          $ref: '#/components/schemas/PracticeKind'
+        title:
+          type: string
+          maxLength: 180
+        summary:
+          type: string
+          maxLength: 600
+        durationMinutes:
+          type: integer
+          minimum: 1
+          maximum: 120
+          description: Ожидаемая длительность практики в минутах.
+        durationEstimated:
+          type: boolean
+          description: Длительность указана приблизительно.
+        tags:
+          type: array
+          description: Темы практики в виде простых подписей (не slug).
+          items:
+            type: string
+            example: дыхание
+
+    PracticeDetail:
+      allOf:
+        - $ref: '#/components/schemas/PracticePreview'
+        - type: object
+          required: [steps, boundaries]
+          properties:
+            steps:
+              type: array
+              description: Шаги выполнения практики по порядку.
+              items:
+                type: string
+            boundaries:
+              type: array
+              description: Ограничения и предупреждения, которые стоит показать перед началом.
+              items:
+                type: string
+            beforeStart:
+              type: string
+              description: Авторский текст раздела «Перед началом».
+            important:
+              type: string
+              description: Авторский текст раздела «Важно».
+
+    PracticeQueue:
+      type: object
+      required: [items]
+      not:
+        required: [total]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, createdAt, practice]
+            properties:
+              id:
+                type: string
+                format: uuid
+              createdAt:
+                type: string
+                format: date-time
+              practice:
+                $ref: '#/components/schemas/PracticeDetail'
+
+    PracticeDraft:
+      type: object
+      required: [kind, title, summary, durationMinutes, tags, steps]
+      properties:
+        kind:
+          $ref: '#/components/schemas/PracticeKind'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 600
+        durationMinutes:
+          type: integer
+          minimum: 1
+          maximum: 60
+        tags:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 32
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            type: string
+            minLength: 1
+            maxLength: 600
+        boundaries:
+          type: array
+          nullable: true
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 600
+        beforeStart:
+          type: string
+          nullable: true
+          maxLength: 2000
+        important:
+          type: string
+          nullable: true
+          maxLength: 2000
+
     ApiError:
       type: object
       required: [code, message]
@@ -1318,6 +1634,15 @@ components:
           example:
             code: invalid_query
             message: Параметр q не должен быть длиннее 100 символов
+    PracticeNotFound:
+      description: Практика не существует либо не опубликована
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: practice_not_found
+            message: Практика не найдена
     MaterialNotFound:
       description: Статья не существует либо не опубликована
       content:

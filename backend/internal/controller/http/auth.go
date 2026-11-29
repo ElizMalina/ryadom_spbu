@@ -63,6 +63,23 @@ func authRateLimit(max int) fiber.Handler {
 	})
 }
 
+func (r *Router) requireRole(ctx *fiber.Ctx, role string) (*core.User, error) {
+	if r.auth == nil {
+		return nil, writeError(ctx, fiber.StatusUnauthorized, "unauthorized", "Требуется войти в систему")
+	}
+	user, err := r.currentAuthUser(ctx)
+	if err != nil {
+		return nil, r.writeAuthError(ctx, err)
+	}
+	if user == nil {
+		return nil, writeError(ctx, fiber.StatusUnauthorized, "unauthorized", "Требуется войти в систему")
+	}
+	if role != "" && !user.HasRole(role) {
+		return nil, submissionForbidden(ctx)
+	}
+	return user, nil
+}
+
 func (r *Router) currentAuthUser(ctx *fiber.Ctx) (*core.User, error) {
 	return r.auth.CurrentUser(ctx.UserContext(), ctx.Cookies(sessionCookieName))
 }
