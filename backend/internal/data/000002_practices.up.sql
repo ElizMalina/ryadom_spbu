@@ -1,4 +1,4 @@
-CREATE TABLE practices (
+CREATE TABLE IF NOT EXISTS practices (
     id BIGSERIAL PRIMARY KEY,
     slug VARCHAR(64) NOT NULL UNIQUE,
     kind VARCHAR(32) NOT NULL CHECK (kind IN ('breathing', 'grounding', 'stress', 'mindfulness', 'checklist')),
@@ -15,7 +15,7 @@ CREATE TABLE practices (
     CHECK ((status = 'published' AND published_at IS NOT NULL) OR status = 'draft')
 );
 
-CREATE INDEX practices_public_catalog_idx
+CREATE INDEX IF NOT EXISTS practices_public_catalog_idx
     ON practices (id ASC)
     WHERE status = 'published';
 
@@ -131,4 +131,5 @@ INSERT INTO practices (slug, kind, title, summary, duration_minutes, tags, steps
         '["Черновик"]'::jsonb,
         '[]'::jsonb,
         'draft', NULL
-    );
+    )
+ON CONFLICT (slug) DO NOTHING;

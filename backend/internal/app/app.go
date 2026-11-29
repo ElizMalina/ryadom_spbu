@@ -45,7 +45,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*fiber.App, 
 	httpcontroller.NewRouter(
 		httpApp, service, cfg.CORSAllowedOrigins, log,
 		httpcontroller.WithAuth(auth, cfg.AuthCookieSecure, connection.SQLDB()),
-		httpcontroller.WithPractices(practicesService),
+		httpcontroller.WithPractices(practicesService, practicesStore),
 	)
 
 	return httpApp, connection.Close, nil

@@ -2,7 +2,10 @@ package practices
 
 import (
 	"context"
+	"slices"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/mshipilov5/Ryadom_spbu/backend/internal/core"
 )
@@ -27,12 +30,13 @@ func (s *service) ListPublished(ctx context.Context, options core.PracticeListOp
 		return nil, err
 	}
 
+	terms := strings.Fields(normalizeSearch(options.Query))
 	filtered := make([]core.Practice, 0, len(practices))
 	for _, practice := range practices {
 		if options.Kind != "" && practice.Kind != options.Kind {
 			continue
 		}
-		if !matchesQuery(practice, options.Query) {
+		if !matchesTags(practice.Tags, options.Tags) || !matchesQuery(practice, terms) {
 			continue
 		}
 
@@ -46,16 +50,41 @@ func (s *service) GetPublishedBySlug(ctx context.Context, slug string) (core.Pra
 	return s.store.GetPublishedBySlug(ctx, slug)
 }
 
-func matchesQuery(practice core.Practice, query string) bool {
-	query = strings.ToLower(strings.TrimSpace(query))
-	if query == "" {
+// Labels match the search fields that the catalog exposes to readers.
+var kindLabels = map[string]string{
+	core.PracticeKindBreathing:   "Дыхание",
+	core.PracticeKindGrounding:   "Заземление",
+	core.PracticeKindStress:      "Стресс",
+	core.PracticeKindMindfulness: "Осознанность",
+	core.PracticeKindChecklist:   "Чек-лист",
+}
+
+func normalizeSearch(value string) string {
+	return strings.ReplaceAll(strings.ToLower(norm.NFKC.String(value)), "ё", "е")
+}
+
+func matchesTags(available, required []string) bool {
+	for _, tag := range required {
+		if !slices.Contains(available, tag) {
+			return false
+		}
+	}
+	return true
+}
+
+func matchesQuery(practice core.Practice, terms []string) bool {
+	if len(terms) == 0 {
 		return true
 	}
-
-	searchable := strings.ToLower(strings.Join(
-		append([]string{practice.Title, practice.Summary}, practice.Tags...),
-		" ",
-	))
-
-	return strings.Contains(searchable, query)
+	fields := []string{practice.Title, practice.Summary, kindLabels[practice.Kind], practice.BeforeStart, practice.Important}
+	fields = append(fields, practice.Tags...)
+	fields = append(fields, practice.Steps...)
+	fields = append(fields, practice.Boundaries...)
+	searchable := normalizeSearch(strings.Join(fields, " "))
+	for _, term := range terms {
+		if !strings.Contains(searchable, term) {
+			return false
+		}
+	}
+	return true
 }

@@ -12,7 +12,6 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
-	"github.com/mshipilov5/Ryadom_spbu/backend/internal/core"
 	"github.com/mshipilov5/Ryadom_spbu/backend/internal/store/submissions"
 )
 
@@ -48,20 +47,6 @@ func (r *Router) mountSubmissions(v1 fiber.Router, db *sql.DB) {
 	v1.Delete("/psychoeducation/articles/:id", r.authRequest, articles.remove)
 }
 
-func (c *submissionsController) authorize(ctx *fiber.Ctx, role string) (*core.User, error) {
-	user, err := c.router.currentAuthUser(ctx)
-	if err != nil {
-		return nil, c.router.writeAuthError(ctx, err)
-	}
-	if user == nil {
-		return nil, writeError(ctx, fiber.StatusUnauthorized, "unauthorized", "Требуется войти в систему")
-	}
-	if role != "" && !user.HasRole(role) {
-		return nil, submissionForbidden(ctx)
-	}
-	return user, nil
-}
-
 func (c *submissionsController) list(ctx *fiber.Ctx) error {
 	kind := c.kind
 	view := ctx.Query("view")
@@ -76,12 +61,12 @@ func (c *submissionsController) list(ctx *fiber.Ctx) error {
 	switch {
 	case kind == "wall" && view == "public":
 	case view == "queue":
-		user, err := c.authorize(ctx, reviewRole(kind))
+		user, err := c.router.requireRole(ctx, reviewRole(kind))
 		if user == nil || err != nil {
 			return err
 		}
 	case kind == "article" && view == "mine":
-		user, err := c.authorize(ctx, "consultant")
+		user, err := c.router.requireRole(ctx, "consultant")
 		if user == nil || err != nil {
 			return err
 		}
@@ -120,7 +105,7 @@ func (c *submissionsController) create(ctx *fiber.Ctx) error {
 	if kind == "article" {
 		role = "consultant"
 	}
-	user, err := c.authorize(ctx, role)
+	user, err := c.router.requireRole(ctx, role)
 	if user == nil || err != nil {
 		return err
 	}
@@ -146,7 +131,7 @@ func (c *submissionsController) update(ctx *fiber.Ctx) error {
 	if !validSubmissionID(id) {
 		return writeError(ctx, fiber.StatusBadRequest, "invalid_id", "Недопустимый идентификатор")
 	}
-	user, err := c.authorize(ctx, "")
+	user, err := c.router.requireRole(ctx, "")
 	if user == nil || err != nil {
 		return err
 	}
@@ -213,7 +198,7 @@ func (c *submissionsController) remove(ctx *fiber.Ctx) error {
 	if !validSubmissionID(id) {
 		return writeError(ctx, fiber.StatusBadRequest, "invalid_id", "Недопустимый идентификатор")
 	}
-	user, err := c.authorize(ctx, "consultant")
+	user, err := c.router.requireRole(ctx, "consultant")
 	if user == nil || err != nil {
 		return err
 	}

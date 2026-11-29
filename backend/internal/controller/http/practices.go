@@ -2,6 +2,7 @@ package http
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gofiber/fiber/v2"
 	practicesmodel "github.com/mshipilov5/Ryadom_spbu/backend/internal/controller/http/model/practices"
@@ -9,6 +10,14 @@ import (
 )
 
 func (r *Router) getPractices(ctx *fiber.Ctx) error {
+	switch ctx.Query("view") {
+	case "queue":
+		ctx.Set("Cache-Control", "no-store")
+		return r.getPracticeQueue(ctx)
+	case "", "public":
+	default:
+		return writeError(ctx, fiber.StatusBadRequest, "invalid_view", "Недопустимое представление списка")
+	}
 	options, err := practiceListOptionsFromContext(ctx)
 	if err != nil {
 		return writeError(ctx, fiber.StatusBadRequest, "invalid_query", err.Error())
@@ -19,9 +28,9 @@ func (r *Router) getPractices(ctx *fiber.Ctx) error {
 		return r.writeServiceError(ctx, err)
 	}
 
-	response := make([]practicesmodel.PracticePreviewResponse, 0, len(items))
+	response := make([]practicesmodel.PracticeDetailResponse, 0, len(items))
 	for _, practice := range items {
-		response = append(response, practicesmodel.PreviewFromPractice(practice))
+		response = append(response, practicesmodel.DetailFromPractice(practice))
 	}
 
 	return ctx.Status(fiber.StatusOK).JSON(practicesmodel.PracticeListResponse{
@@ -48,14 +57,20 @@ func practiceListOptionsFromContext(ctx *fiber.Ctx) (core.PracticeListOptions, e
 	query := ctx.Context().QueryArgs()
 
 	search := strings.TrimSpace(string(query.Peek("q")))
-	if len(search) > 100 {
+	if utf8.RuneCountInString(search) > 100 {
 		return core.PracticeListOptions{}, core.ValidationError{Message: "Параметр q не должен быть длиннее 100 символов"}
 	}
 
 	kind := string(query.Peek("kind"))
-
-	return core.PracticeListOptions{
-		Query: search,
-		Kind:  kind,
-	}, nil
+	if kind == "" && query.Has("kind") {
+		return core.PracticeListOptions{}, core.ValidationError{Message: "Параметр kind имеет недопустимое значение"}
+	}
+	var tags []string
+	for _, value := range query.PeekMulti("tags") {
+		tag := strings.TrimSpace(string(value))
+		if tag != "" {
+			tags = append(tags, tag)
+		}
+	}
+	return core.PracticeListOptions{Query: search, Kind: kind, Tags: tags}, nil
 }

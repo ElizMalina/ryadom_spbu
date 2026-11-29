@@ -17,7 +17,7 @@ type store struct {
 	*postgres.Postgres
 }
 
-func New(pg *postgres.Postgres) core.PracticesStore {
+func New(pg *postgres.Postgres) *store {
 	return &store{pg}
 }
 

@@ -18,6 +18,7 @@ type Router struct {
 	app              *fiber.App
 	educationService core.EducationService
 	practicesService core.PracticesService
+	practiceWorkflow core.PracticeWorkflowStore
 	log              *slog.Logger
 	corsOrigins      string
 }
@@ -32,10 +33,11 @@ func WithAuth(service *authservice.Service, secureCookie bool, db *sql.DB) Route
 	}
 }
 
-// WithPractices enables the public practices endpoints.
-func WithPractices(service core.PracticesService) RouterOption {
+// WithPractices enables the public catalog and, when provided, the review workflow.
+func WithPractices(service core.PracticesService, workflow core.PracticeWorkflowStore) RouterOption {
 	return func(r *Router) {
 		r.practicesService = service
+		r.practiceWorkflow = workflow
 	}
 }
 
@@ -79,6 +81,10 @@ func (r *Router) initRoutes() {
 	if r.practicesService != nil {
 		v1.Get("/practices", r.getPractices)
 		v1.Get("/practices/:slug", r.getPracticeBySlug)
+		if r.practiceWorkflow != nil && r.auth != nil {
+			v1.Post("/practices", r.authRequest, r.submitPractice)
+			v1.Patch("/practices/:id", r.authRequest, r.decidePractice)
+		}
 	}
 }
 

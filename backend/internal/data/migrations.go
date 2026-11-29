@@ -20,3 +20,6 @@ var SubmissionsUp string
 
 //go:embed 000005_events.up.sql
 var EventsUp string
+
+//go:embed 000006_practice_workflow.up.sql
+var PracticeWorkflowUp string
