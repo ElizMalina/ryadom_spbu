@@ -38,6 +38,8 @@ type Endpoint =
   | '/api/v1/users'
   | ContentPath
   | `${ContentPath}/${string}`
+  | '/api/v1/practices'
+  | `/api/v1/practices/${string}`
   | '/api/v1/events'
   | `/api/v1/events/${string}`;
 

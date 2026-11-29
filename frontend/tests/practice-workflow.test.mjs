@@ -53,15 +53,29 @@ test('создание -> рецензирование -> публикация, 
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'ryadom-practices-test-'));
   try {
     const mod = await loadTs('src/modules/practices/server/demo-practices.ts', { '../lib/kinds': { practiceKindLabels: kindLabels } }, tmp);
+    const filters = await loadTs('src/modules/practices/lib/filterPractices.ts', { './kinds': { practiceKindLabels: kindLabels } });
+    const catalog = await loadTs('src/modules/practices/server/public-practices.ts', {
+      'server-only': {},
+      '@/modules/auth/server/demo-auth': { demoEnabled: () => true },
+      '../lib/filterPractices': filters,
+      '../lib/kinds': { practiceKindLabels: kindLabels },
+      '../mock/practices': { practices: [{ ...valid, slug: 'editorial' }] },
+      './demo-practices': mod,
+    });
+    const params = new URLSearchParams({ q: 'мягкое паузы', kind: 'breathing' });
     const draft = mod.parsePracticeDraft(valid);
     const submitted = await mod.submitPractice('consultant.demo', draft);
     assert.equal(submitted.status, 'pending');
     assert.equal((await mod.listPublishedPractices()).length, 0);
     assert.equal(await mod.getPublishedPractice(submitted.practice.slug), null);
+    assert.equal(await catalog.getDemoPractice(submitted.practice.slug), null);
+    assert.equal((await catalog.getDemoPracticeList(params)).total, 1);
     assert.equal((await mod.listPendingPractices()).length, 1);
     assert.equal((await mod.decidePractice(submitted.id, 'approved')).status, 'approved');
     assert.equal((await mod.listPublishedPractices()).length, 1);
     assert.equal((await mod.getPublishedPractice(submitted.practice.slug)).title, valid.title);
+    assert.equal((await catalog.getDemoPractice(submitted.practice.slug)).title, valid.title);
+    assert.equal((await catalog.getDemoPracticeList(params)).total, 2);
     assert.equal((await mod.listPendingPractices()).length, 0);
     assert.equal(await mod.decidePractice(submitted.id, 'rejected'), null);
     const second = await mod.submitPractice('consultant.demo', draft);
