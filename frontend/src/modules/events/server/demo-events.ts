@@ -120,13 +120,13 @@ export async function createMeeting(user: CurrentUser, data: unknown): Promise<S
 }
 
 /** Only creator may remove an entire meeting. A student may withdraw only their own assignment. */
-export function removeMeetingForUser(user: CurrentUser, id: string): Promise<'deleted' | 'unassigned' | null> {
+export function removeMeetingForUser(user: CurrentUser, id: string, participationOnly = false): Promise<'deleted' | 'unassigned' | null> {
   return enqueue(async () => {
     const all = await readAll();
     const index = all.findIndex(meeting => meeting.id === id);
     if (index === -1) return null;
     const meeting = all[index];
-    if (meeting.creatorId === user.id && canManageMeetings(user)) {
+    if (!participationOnly && meeting.creatorId === user.id && canManageMeetings(user)) {
       all.splice(index, 1);
       await persist(all);
       return 'deleted';

@@ -160,7 +160,7 @@ function StudentEvents({ userId }: { userId: string }) {
   const remove = async (id: string) => {
     setRemovingId(id); setNotice('');
     try {
-      const response = await fetch(`/api/demo-events/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'same-origin' });
+      const response = await fetch(`/api/demo-events/${encodeURIComponent(id)}?scope=assigned`, { method: 'DELETE', credentials: 'same-origin' });
       if (!response.ok) throw new Error('Не удалось отменить участие во встрече.');
       setEvents(current => current.filter(event => event.id !== id));
       setNotice('Ваше участие отменено. Остальные участники сохраняют свои записи.');
@@ -185,11 +185,24 @@ function StudentEvents({ userId }: { userId: string }) {
 
 export function EventsClient() {
   const { user, status } = useAuth();
+  const [scope, setScope] = useState<'created' | 'assigned'>('created');
   if (status === 'loading') return <p role="status">Проверяем доступ…</p>;
   if (status === 'error') return <p role="alert">Не удалось проверить авторизацию.</p>;
   if (!user) return <div className="staffNotice"><p>Войдите, чтобы увидеть назначенные встречи.</p>
     <Link className="uiButton" href="/auth/sso?returnTo=%2Fevents">Войти через СПбГУ</Link></div>;
-  if (hasRole(user, 'psychologist') || hasRole(user, 'consultant')) return <StaffEvents key={user.id} userId={user.id} />;
-  if (hasRole(user, 'student')) return <StudentEvents key={user.id} userId={user.id} />;
-  return <p className="staffNotice">Для просмотра встреч необходима роль студента, психолога или консультанта.</p>;
+  const canManage = hasRole(user, 'psychologist') || hasRole(user, 'consultant');
+  const canAttend = hasRole(user, 'student');
+  if (!canManage && !canAttend) {
+    return <p className="staffNotice">Для просмотра встреч необходима роль студента, психолога или консультанта.</p>;
+  }
+  const showCreated = canManage && (!canAttend || scope === 'created');
+  return <>
+    {canManage && canAttend && <div className="staffActions" role="group" aria-label="Список встреч">
+      <button type="button" className={showCreated ? 'uiButton' : 'uiButtonSecondary'}
+        aria-pressed={showCreated} onClick={() => setScope('created')}>Созданные встречи</button>
+      <button type="button" className={showCreated ? 'uiButtonSecondary' : 'uiButton'}
+        aria-pressed={!showCreated} onClick={() => setScope('assigned')}>Назначенные встречи</button>
+    </div>}
+    {showCreated ? <StaffEvents key={user.id} userId={user.id} /> : <StudentEvents key={user.id} userId={user.id} />}
+  </>;
 }

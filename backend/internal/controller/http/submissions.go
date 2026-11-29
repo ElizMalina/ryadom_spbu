@@ -184,9 +184,6 @@ func (c *submissionsController) changeResponse(ctx *fiber.Ctx, id, status string
 	if errors.Is(err, submissions.ErrStaleRevision) {
 		return writeError(ctx, fiber.StatusConflict, "stale_revision", "Статья изменилась. Откройте новую версию и проверьте её")
 	}
-	if errors.Is(err, submissions.ErrOwnArticleReview) {
-		return writeError(ctx, fiber.StatusForbidden, "forbidden", "Для одобрения статьи нужен другой клинический рецензент")
-	}
 	if err != nil {
 		return c.router.writeServiceError(ctx, err)
 	}

@@ -94,6 +94,18 @@ function execute(p, stub) {
     assert.equal(await service.removeMeetingForUser(accounts[0], first.id), null, 'cannot delete twice');
     assert.equal(await service.removeMeetingForUser(accounts[1], second.id), 'deleted');
     assert.equal((await service.listAssignedMeetings(accounts[3])).length, 0);
+    const allRoles = { id: 'all', username: 'all.demo', displayName: 'Все роли',
+      roles: ['student', 'consultant', 'psychologist', 'moderator', 'reviewer', 'admin'] };
+    accounts.push(allRoles);
+    const ownMeeting = await service.createMeeting(allRoles, {
+      title: 'Своя встреча', date: '2099-01-01', time: '09:00', address: 'Онлайн', studentIds: ['all', 's1'],
+    });
+    assert.equal((await service.listCreatedMeetings(allRoles))[0].id, ownMeeting.id);
+    assert.equal((await service.listAssignedMeetings(allRoles))[0].id, ownMeeting.id);
+    assert.equal(await service.removeMeetingForUser(allRoles, ownMeeting.id, true), 'unassigned');
+    assert.deepEqual((await service.listCreatedMeetings(allRoles))[0].participants.map(p => p.id), ['s1']);
+    assert.equal((await service.listAssignedMeetings(allRoles)).length, 0);
+    assert.equal(await service.removeMeetingForUser(allRoles, ownMeeting.id), 'deleted');
   } finally { process.chdir(original); fs.rmSync(work, { recursive: true, force: true }); }
   console.log('PASS: role, search, date/time, creation, ownership, and participant privacy checks');
 })().catch(e => { console.error(e); process.exitCode = 1; });

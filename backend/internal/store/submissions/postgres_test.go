@@ -78,7 +78,7 @@ func TestPostgresPublicationLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertPublicArticle := func(expectedBody string) {
+	assertPublicArticle := func(expectedBody, expectedReviewer string) {
 		t.Helper()
 		var body, reviewedBy string
 		err := db.QueryRowContext(ctx, `
@@ -90,19 +90,16 @@ func TestPostgresPublicationLifecycle(t *testing.T) {
 			}
 			return
 		}
-		if err != nil || body != expectedBody || reviewedBy != "test-reviewer" {
+		if err != nil || body != expectedBody || reviewedBy != expectedReviewer {
 			t.Fatalf("public article body=%q reviewer=%q (%v)", body, reviewedBy, err)
 		}
 	}
 
-	assertPublicArticle("")
-	if err := store.Review(ctx, "article", id, author, "approved", 1); !errors.Is(err, ErrOwnArticleReview) {
-		t.Fatalf("self-review returned %v", err)
+	assertPublicArticle("", "")
+	if err := store.Review(ctx, "article", id, author, "approved", 1); err != nil {
+		t.Fatalf("self-approval returned %v", err)
 	}
-	if err := store.Review(ctx, "article", id, reviewer, "approved", 0); err != nil {
-		t.Fatal(err)
-	}
-	assertPublicArticle("Первая редакция")
+	assertPublicArticle("Первая редакция", "test-author")
 	if err := store.Review(ctx, "article", id, reviewer, "rejected", 1); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("repeat review returned %v", err)
 	}
@@ -112,11 +109,11 @@ func TestPostgresPublicationLifecycle(t *testing.T) {
 	if err := store.ReviseArticle(ctx, id, author, "Новый заголовок", "Новая редакция"); err != nil {
 		t.Fatal(err)
 	}
-	assertPublicArticle("")
+	assertPublicArticle("", "")
 	if err := store.Review(ctx, "article", id, reviewer, "approved", 1); !errors.Is(err, ErrStaleRevision) {
 		t.Fatalf("stale review returned %v", err)
 	}
-	assertPublicArticle("")
+	assertPublicArticle("", "")
 	queue, err := store.List(ctx, "article", "queue", "")
 	if err != nil || len(queue) != 1 || queue[0].Revision != 2 {
 		t.Fatalf("revised entry missing from queue: %+v (%v)", queue, err)
@@ -124,9 +121,9 @@ func TestPostgresPublicationLifecycle(t *testing.T) {
 	if err := store.Review(ctx, "article", id, reviewer, "approved", queue[0].Revision); err != nil {
 		t.Fatal(err)
 	}
-	assertPublicArticle("Новая редакция")
+	assertPublicArticle("Новая редакция", "test-reviewer")
 	if err := store.DeleteArticle(ctx, id, author); err != nil {
 		t.Fatal(err)
 	}
-	assertPublicArticle("")
+	assertPublicArticle("", "")
 }

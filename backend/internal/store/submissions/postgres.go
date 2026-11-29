@@ -10,10 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-var (
-	ErrOwnArticleReview = errors.New("clinical reviewer cannot approve their own article")
-	ErrStaleRevision    = errors.New("article changed since it was opened for review")
-)
+var ErrStaleRevision = errors.New("article changed since it was opened for review")
 
 type Submission struct {
 	ID         string
@@ -153,10 +150,6 @@ func (s *Store) Review(ctx context.Context, kind, id, reviewerID, status string,
 	if kind == "article" && expectedRevision != 0 && item.Revision != expectedRevision {
 		return ErrStaleRevision
 	}
-	if kind == "article" && status == "approved" && reviewerID == item.AuthorID {
-		return ErrOwnArticleReview
-	}
-
 	var reviewedAt time.Time
 	err = tx.QueryRowContext(ctx, `
 		UPDATE content_submissions

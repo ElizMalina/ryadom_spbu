@@ -432,7 +432,7 @@ paths:
       description: |
         consultant может изменить собственную статью, передав title и body.
         После правки статья возвращается на проверку и скрывается из каталога.
-        reviewer передаёт status. Рецензент не может одобрить собственную статью.
+        reviewer передаёт status. Рецензент может одобрить и собственную статью.
         Одобренная статья появляется в публичном каталоге.
         Если клиент передаёт revision из очереди, сервер проверяет, что версия
         не изменилась. При ответе 409 обновите очередь и прочитайте новую версию
@@ -751,6 +751,8 @@ paths:
       description: |
         Организатор с ролью консультанта или психолога удаляет свою встречу
         для всех участников. Студент отменяет только собственное участие.
+        Если пользователь одновременно организатор и участник, этот маршрут удаляет его встречу.
+        Для отмены только своего участия используйте DELETE /api/v1/events/{id}/participation.
       operationId: deleteEventOrCancelAttendance
       security:
         - SessionCookie: []
@@ -785,6 +787,44 @@ paths:
                 $ref: '#/components/schemas/EventError'
         '503':
           $ref: '#/components/responses/EventStorageUnavailable'
+  /api/v1/events/{id}/participation:
+    delete:
+      tags: [Events]
+      summary: Отменить своё участие во встрече
+      description: Убирает текущего студента из участников. Встреча и остальные участники сохраняются.
+      operationId: cancelEventParticipation
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Участие отменено
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [action]
+                properties:
+                  action:
+                    type: string
+                    enum: [unassigned]
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Встреча или участие текущего пользователя не найдены
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventError'
+        '503':
+          $ref: '#/components/responses/EventStorageUnavailable'
+
   /api/v1/practices:
     get:
       tags: [Practices]

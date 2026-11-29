@@ -36,7 +36,8 @@ func (r *Router) mountEvents(v1 fiber.Router, db *sql.DB) {
 	group.Get("/", controller.list)
 	group.Get("/students", controller.listStudents)
 	group.Post("/", controller.create)
-	group.Delete("/:id", controller.remove)
+	group.Delete("/:id/participation", controller.remove(false))
+	group.Delete("/:id", controller.remove(true))
 }
 
 func (c *eventsController) list(ctx *fiber.Ctx) error {
@@ -133,24 +134,26 @@ func (c *eventsController) create(ctx *fiber.Ctx) error {
 	return ctx.Status(fiber.StatusCreated).JSON(fiber.Map{"event": item})
 }
 
-func (c *eventsController) remove(ctx *fiber.Ctx) error {
-	user, err := c.user(ctx)
-	if user == nil || err != nil {
-		return err
+func (c *eventsController) remove(allowEventDeletion bool) fiber.Handler {
+	return func(ctx *fiber.Ctx) error {
+		user, err := c.user(ctx)
+		if user == nil || err != nil {
+			return err
+		}
+		id := ctx.Params("id")
+		parsed, err := uuid.Parse(id)
+		if err != nil || !strings.EqualFold(parsed.String(), id) {
+			return eventNotFound(ctx)
+		}
+		action, err := c.store.Remove(ctx.UserContext(), parsed.String(), user.ID, allowEventDeletion && canManageEvents(user), user.HasRole("student"))
+		if errors.Is(err, sql.ErrNoRows) {
+			return eventNotFound(ctx)
+		}
+		if err != nil {
+			return c.storageError(ctx, err)
+		}
+		return ctx.JSON(fiber.Map{"action": action})
 	}
-	id := ctx.Params("id")
-	parsed, err := uuid.Parse(id)
-	if err != nil || !strings.EqualFold(parsed.String(), id) {
-		return eventNotFound(ctx)
-	}
-	action, err := c.store.Remove(ctx.UserContext(), parsed.String(), user.ID, canManageEvents(user), user.HasRole("student"))
-	if errors.Is(err, sql.ErrNoRows) {
-		return eventNotFound(ctx)
-	}
-	if err != nil {
-		return c.storageError(ctx, err)
-	}
-	return ctx.JSON(fiber.Map{"action": action})
 }
 
 func (c *eventsController) user(ctx *fiber.Ctx) (*core.User, error) {
