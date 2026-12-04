@@ -2,5 +2,7 @@
 **/.next/
 **/*.tsbuildinfo
 .DS_Store
-**/.env.local
 **/.demo-data/
+**/.env
+**/.env.*.local
+.vercel
